@@ -1,0 +1,13 @@
+ALTER TABLE `push_devices`
+  ADD COLUMN IF NOT EXISTS `auth_state` VARCHAR(16) NOT NULL DEFAULT 'legacy',
+  ADD COLUMN IF NOT EXISTS `credential_verifier` BINARY(32) NULL,
+  ADD COLUMN IF NOT EXISTS `credential_key_version` SMALLINT UNSIGNED NULL,
+  ADD COLUMN IF NOT EXISTS `authenticated_at` DATETIME(6) NULL,
+  ADD COLUMN IF NOT EXISTS `credential_rotated_at` DATETIME(6) NULL,
+  ADD COLUMN IF NOT EXISTS `revoked_at` DATETIME(6) NULL,
+  ADD COLUMN IF NOT EXISTS `pending_verifier` BINARY(32) NULL,
+  ADD COLUMN IF NOT EXISTS `pending_key_version` SMALLINT UNSIGNED NULL,
+  ADD COLUMN IF NOT EXISTS `pending_rotation_id` BINARY(16) NULL,
+  ADD COLUMN IF NOT EXISTS `pending_expires_at` DATETIME(6) NULL,
+  ADD COLUMN IF NOT EXISTS `last_completed_rotation_id` BINARY(16) NULL,
+  ALGORITHM=INSTANT;

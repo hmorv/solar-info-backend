@@ -1,8 +1,11 @@
 const express = require('express');
-const { registerDevice } = require('../controllers/pushController');
+const { createPushController } = require('../controllers/pushController');
 
-const router = express.Router();
+function createPushRouter(controller = createPushController()) {
+  const router = express.Router();
+  router.post('/devices', controller.registerDevice);
+  return router;
+}
 
-router.post('/devices', registerDevice);
-
-module.exports = router;
+module.exports = createPushRouter();
+module.exports.createPushRouter = createPushRouter;

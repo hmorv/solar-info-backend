@@ -1,104 +1,85 @@
-require('dotenv').config();
-
-const express = require('express');
-const morgan = require('morgan');
-const helmet = require('helmet');
-const cors = require('cors');
-const rateLimit = require('express-rate-limit');
+require('./config/loadEnv');
 
 const logger = require('./config/logger');
+const { createApplication } = require('./app');
+const { verifyPrivateSchema, verifyTokenKeyring } = require('./config/privateSchema');
+const { readTokenKeyring } = require('./auth/tokenVerifier');
+const {
+  parseTrustedProxies,
+  readAuthConfiguration,
+} = require('./auth/config');
 
-const solarRoutes = require('./routes/solar');
-const ionosphereRoutes = require('./routes/ionosphere');
-const pushRoutes = require('./routes/push');
-const alarmsRoutes = require('./routes/alarms');
+const DEFAULT_RATE_LIMITS = {
+  registration: { max: 20, windowMs: 15 * 60 * 1000 },
+  authentication: { max: 30, windowMs: 15 * 60 * 1000 },
+  rotation: { max: 5, windowMs: 60 * 60 * 1000 },
+  writes: { max: 60, windowMs: 60 * 1000 },
+};
 
-const app = express();
-
-function getTelemetryHeader(req, name) {
-  const value = req.get(name);
-
-  if (!value) {
-    return null;
-  }
-
-  const normalized = value.trim();
-  return normalized ? normalized.slice(0, 128) : null;
+const trustedProxies = parseTrustedProxies(
+  process.env.DXSUN_TRUSTED_PROXIES || ''
+);
+let configuration;
+try {
+  configuration = readAuthConfiguration(process.env);
+} catch (error) {
+  logger.error('Private authentication disabled by invalid configuration', {
+    code: 'AUTH_CONFIGURATION_INVALID',
+  });
+  configuration = {
+    keyring: { configured: false, activeVersion: null, keys: new Map() },
+    registrationEnabled: false,
+    rateLimits: DEFAULT_RATE_LIMITS,
+    trustedProxies,
+  };
+}
+configuration.tokenKeyring = readTokenKeyring(process.env, configuration.keyring);
+if (!configuration.tokenKeyring.configured) {
+  logger.warn('Authenticated push token verification unavailable', {
+    code: 'TOKEN_VERIFIER_UNAVAILABLE',
+  });
 }
 
-function getInstallId(req) {
-  const installId = getTelemetryHeader(req, 'X-DXSun-Install-ID');
-
-  return installId && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(installId)
-    ? installId
-    : null;
-}
-
-app.set('trust proxy', true);
-app.disable('x-powered-by');
-
+const schemaState = { ready: false };
+const app = createApplication({
+  configuration,
+  logger,
+  schemaReady: () => schemaState.ready,
+});
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
 
-const limiter = rateLimit({
-  windowMs: 60 * 1000,
-  max: 60,
-  standardHeaders: true,
-  legacyHeaders: false,
+const server = app.listen(PORT, HOST, () => {
+  logger.info('Solar API server started', {
+    host: HOST,
+    port: PORT,
+  });
 });
 
-app.use(helmet());
-app.use(cors());
-app.use(express.json());
-
-
-app.use(
-  morgan(
-    (tokens, req, res) => JSON.stringify({
-      remoteAddr: tokens['remote-addr'](req, res),
-      remoteUser: tokens['remote-user'](req, res),
-      date: tokens.date(req, res, 'iso'),
-      method: tokens.method(req, res),
-      url: tokens.url(req, res),
-      httpVersion: tokens['http-version'](req, res),
-      status: Number(tokens.status(req, res)),
-      contentLength: tokens.res(req, res, 'content-length'),
-      referrer: tokens.referrer(req, res),
-      userAgent: tokens['user-agent'](req, res),
-      version: getTelemetryHeader(req, 'X-DXSun-Version'),
-      build: getTelemetryHeader(req, 'X-DXSun-Build'),
-      platform: getTelemetryHeader(req, 'X-DXSun-Platform'),
-      installId: getInstallId(req),
-    }),
-    {
-      stream: {
-        write: (message) => logger.info('HTTP request', JSON.parse(message)),
-      },
-    }
-  )
-);
-
-app.get('/health', (req, res) => {
-  res.json({ ok: true });
+verifyPrivateSchema().then((result) => {
+  schemaState.ready = result.ready;
+  if (!result.ready) {
+    logger.error('Private API disabled by schema preflight', {
+      code: result.code,
+    });
+  }
+}).catch(() => {
+  schemaState.ready = false;
+  logger.error('Private API disabled by schema preflight', {
+    code: 'PRIVATE_SCHEMA_UNAVAILABLE',
+  });
 });
 
-app.use('/api', limiter);
-
-app.use('/api/solar', solarRoutes);
-app.use('/api/ionosphere', ionosphereRoutes);
-app.use('/api/push', pushRoutes);
-app.use('/api/alarms', alarmsRoutes);
-
-app.use((req, res) => {
-  res.status(404).json({ error: 'Not found' });
+verifyTokenKeyring(configuration.tokenKeyring).then((ready) => {
+  if (!ready) {
+    logger.warn('Authenticated push token keyring preflight failed', {
+      code: 'TOKEN_VERIFIER_UNAVAILABLE',
+    });
+  }
+}).catch(() => {
+  logger.warn('Authenticated push token keyring preflight failed', {
+    code: 'TOKEN_VERIFIER_UNAVAILABLE',
+  });
 });
 
-app.use((err, req, res, next) => {
-  logger.error(err.stack || err.message || err);
-  res.status(500).json({ error: 'Internal server error' });
-});
-
-
-app.listen(PORT, HOST, () => {
-  logger.info(`🌞 Servidor solar en http://${HOST}:${PORT}`);
-});
+module.exports = server;

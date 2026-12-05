@@ -3,11 +3,16 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "start": "node -r dotenv/config src/server.js dotenv_config_path=.env",
-    "dev": "nodemon -r dotenv/config src/server.js dotenv_config_path=.env.development",
-    "start:prod": "node -r dotenv/config src/server.js dotenv_config_path=.env.production",
-    "test": "node --test src/services/diasService.test.js src/controllers/ionosphereController.test.js"
+    "start": "node src/startServer.js .env",
+    "dev": "nodemon src/startServer.js .env.development",
+    "start:prod": "node src/startServer.js .env.production",
+    "test": "node --test src/services/diasService.test.js src/controllers/ionosphereController.test.js src/config/alarmLimits.test.js src/config/loadEnv.test.js src/services/alarmRules.test.js src/services/alarmEvaluator.test.js src/services/pushService.test.js src/services/pushService.firebase.test.js src/services/authenticatedPushGuard.test.js src/controllers/alarmsController.test.js src/controllers/pushController.test.js src/auth/credential.test.js src/auth/keyring.test.js src/auth/tokenVerifier.test.js src/auth/middleware.test.js src/auth/config.test.js src/auth/rateLimits.test.js",
+    "test:integration:alarms": "node --test src/controllers/alarmsController.integration.test.js",
+    "test:integration:711b": "node scripts/migrations/run-integration.js"
   },
   "author": "Hugo Moragues <hugo.moragues@gmail.com>",
   "license": "ISC",
@@ -18,6 +23,7 @@
     "express": "^5.1.0",
     "express-rate-limit": "^7.5.0",
     "express-validator": "^7.2.1",
+    "firebase-admin": "14.3.0",
     "helmet": "^8.1.0",
     "morgan": "^1.10.0",
     "mysql2": "^3.14.1",

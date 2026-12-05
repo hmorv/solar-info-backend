@@ -2,14 +2,10 @@ const { evaluateSolarAlarms } = require('./services/alarmEvaluator');
 const https = require('https');
 const mysql = require('mysql2/promise');
 const { parseStringPromise } = require('xml2js');
-
-const dbConfig = {
-  host: 'localhost',
-  user: 'dxsun',
-  password:
-    'Los pajaros de plomo no vuelan tan bien como los de carne y hueso.',
-  database: 'dxsun',
-};
+const {
+  dbConfig,
+  assertDatabaseConfig,
+} = require('./config/db');
 
 const url = 'https://www.hamqsl.com/solarxml.php';
 
@@ -61,7 +57,9 @@ async function parseAndStore() {
     throw new Error('XML inválido: no se encontró solar/solardata');
   }
 
+  assertDatabaseConfig();
   const conn = await mysql.createConnection(dbConfig);
+  let transactionOpen = false;
 
   try {
     const [dbInfo] = await conn.query(`
@@ -75,6 +73,7 @@ async function parseAndStore() {
     console.log('📌 DB info:', dbInfo[0]);
 
     await conn.beginTransaction();
+    transactionOpen = true;
 
     const reading = {
       solarFlux: parseFloatOrNull(d.solarflux),
@@ -217,6 +216,7 @@ async function parseAndStore() {
     console.log('📌 Insert check:', checkRows[0] || null);
 
     await conn.commit();
+    transactionOpen = false;
 
     console.log(
       `✅ Lectura guardada correctamente en dxsun.solar_readings (id ${readingId})`
@@ -224,8 +224,18 @@ async function parseAndStore() {
 
     await evaluateSolarAlarms(reading);
   } catch (error) {
-    await conn.rollback();
-    console.error('❌ Rollback ejecutado:', error.message);
+    if (transactionOpen) {
+      try {
+        await conn.rollback();
+        console.error('❌ Rollback ejecutado:', error.message);
+      } catch (rollbackError) {
+        error.rollbackError = rollbackError;
+        console.error(
+          '❌ Falló el rollback de la transacción:',
+          rollbackError.message
+        );
+      }
+    }
     throw error;
   } finally {
     await conn.end();
@@ -234,4 +244,5 @@ async function parseAndStore() {
 
 parseAndStore().catch((err) => {
   console.error('❌ Error:', err.message);
+  process.exitCode = 1;
 });

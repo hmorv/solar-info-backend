@@ -1,17 +1,15 @@
 const express = require('express');
+const { createAlarmsController } = require('../controllers/alarmsController');
 
-const {
-  createAlarm,
-  getAlarmsByInstallation,
-  updateAlarm,
-  deleteAlarm,
-} = require('../controllers/alarmsController');
+function createAlarmsRouter(controller = createAlarmsController()) {
+  const router = express.Router();
+  router.post('/', controller.createAlarm);
+  router.get('/limits', controller.getAlarmLimits);
+  router.get('/:installationId', controller.getAlarmsByInstallation);
+  router.patch('/:id', controller.updateAlarm);
+  router.delete('/:id', controller.deleteAlarm);
+  return router;
+}
 
-const router = express.Router();
-
-router.post('/', createAlarm);
-router.get('/:installationId', getAlarmsByInstallation);
-router.patch('/:id', updateAlarm);
-router.delete('/:id', deleteAlarm);
-
-module.exports = router;
+module.exports = createAlarmsRouter();
+module.exports.createAlarmsRouter = createAlarmsRouter;

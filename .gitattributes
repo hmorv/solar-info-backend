@@ -1,0 +1,20 @@
+scripts/*.sh text eol=lf
+
+.env export-ignore
+.env.* export-ignore
+.env.example -export-ignore
+node_modules/** export-ignore
+**/node_modules/** export-ignore
+logs/** export-ignore
+**/logs/** export-ignore
+*.log export-ignore
+*.zip export-ignore
+*.sql export-ignore
+*.sql.* export-ignore
+*.dump export-ignore
+*.dump.* export-ignore
+*.pem export-ignore
+*.key export-ignore
+*firebase*.json export-ignore
+*service-account*.json export-ignore
+google-services.json export-ignore

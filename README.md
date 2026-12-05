@@ -15,3 +15,17 @@ DIAS busca de forma independiente el valor válido más reciente de `foF2`, `foE
 Las cachés en memoria y persistidas estan separadas por proveedor. El archivo preexistente `data/giro-cache.json` sigue perteneciendo a GIRO, incluidos registros antiguos sin campo de proveedor. DIAS usa `data/dias-cache.json` (configurable con `DIAS_CACHE_FILE`); los datos persistidos conservan la antiguedad real desde cada `parameterTimestamp`, no desde su descarga.
 
 Para forzar exclusivamente DIAS o GIRO, configura `IONOSPHERE_PROVIDER=dias` o `IONOSPHERE_PROVIDER=giro` y reinicia el backend. Las pruebas se ejecutan con `npm test` y no requieren acceso a GIRO/DIAS.
+
+## Exportación segura
+
+No usar `Compress-Archive` ni comprimir la carpeta completa: `.gitignore` no protege ZIP creados fuera de Git. Los archivos de entorno locales se excluyen del seguimiento y deben conservarse únicamente en ubicaciones seguras; usa `.env.example` como plantilla. Las versiones anteriores del historial y los ZIP antiguos pueden contener archivos de entorno y logs: tratarlos como sensibles, no distribuirlos y revisar la rotación de credenciales. Dejarlos de versionar no elimina su contenido del historial.
+
+Para un futuro ZIP de fuentes, seleccionar individualmente únicamente rutas revisadas y no sensibles y usar `git archive --worktree-attributes`, nunca directorios completos sin revisar. Las reglas `.gitattributes` excluyen archivos de entorno (salvo `.env.example`), credenciales Firebase por patrones, claves, logs, ZIP, `node_modules` y todo SQL/dump; por seguridad esto también excluye migraciones SQL legítimas. No reintroducir SQL sin una revisión y autorización específicas. Los patrones no garantizan detectar un secreto con nombre inesperado o incrustado en un archivo permitido; revisar la selección y el contenido de los archivos permitidos antes de compartir, sin copiar ni mostrar credenciales.
+
+Ejemplo mínimo, desde la raíz del backend, con un destino nuevo fuera del repositorio:
+
+```powershell
+git archive --worktree-attributes --format=zip --output=C:\ruta-segura\fuentes.zip HEAD -- README.md LICENSE .env.example package.json package-lock.json
+```
+
+El comando exporta la versión rastreada en `HEAD`, no cambios locales ni archivos no rastreados. Antes de añadir rutas individuales comprobar `git check-attr export-ignore -- <ruta>` y revisar el listado de nombres del ZIP resultante sin extraerlo; detenerse si aparece contenido no permitido. No distribuir archivos antiguos ni asumir que estas reglas afectan a ZIP creados previamente. `.env.example` solo debe contener marcadores ficticios y claves vacías.

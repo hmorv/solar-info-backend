@@ -1,4 +1,3 @@
-const { getMessaging } = require('../config/firebase');
 const logger = require('../config/logger');
 
 const PARAMETER_META = {
@@ -297,7 +296,8 @@ const INVALID_TOKEN_ERRORS = new Set([
 async function sendAlarmNotification(
   alarm,
   currentValue,
-  device
+  device,
+  getMessaging = () => require('../config/firebase').getMessaging()
 ) {
   /*
    * Device information is loaded by alarmEvaluator
@@ -370,16 +370,14 @@ async function sendAlarmNotification(
     const response =
       await getMessaging().send(message);
 
-    logger.info(
-      `Push sent for alarm ${alarm.id}: ${response}`
-    );
+    logger.info('Push notification accepted by FCM');
 
     return {
       status: 'sent',
       messageId: response,
     };
   } catch (error) {
-    if (isInvalidTokenError(error)) {
+    if (isInvalidTokenError(error, device.authState)) {
       /*
        * Do not access the database here.
        *
@@ -392,13 +390,10 @@ async function sendAlarmNotification(
       };
     }
 
-    logger.error(
-      `Push notification failed for alarm ${alarm.id}: ${error.message}`
-    );
+    logger.error('Push notification failed', { code: 'PUSH_SEND_FAILED' });
 
     return {
       status: 'failed',
-      error,
     };
   }
 }
@@ -510,10 +505,22 @@ function normalizeLanguage(language) {
   return 'en';
 }
 
-function isInvalidTokenError(error) {
-  return INVALID_TOKEN_ERRORS.has(
-    error?.code
-  );
+function isInvalidTokenError(error, authState) {
+  if (authState !== 'authenticated') {
+    return INVALID_TOKEN_ERRORS.has(error?.code);
+  }
+
+  const response = error?.httpResponse;
+  const body = response?.data;
+  return error?.code === 'messaging/registration-token-not-registered' &&
+    response?.status === 404 &&
+    body && typeof body === 'object' &&
+    body.error?.status === 'NOT_FOUND' &&
+    Array.isArray(body.error.details) &&
+    body.error.details.some((detail) =>
+      detail?.['@type'] === 'type.googleapis.com/google.firebase.fcm.v1.FcmError' &&
+      detail.errorCode === 'UNREGISTERED'
+    );
 }
 
 module.exports = {

@@ -10,3 +10,10 @@ google-services.json
 
 logs/
 *.log
+*.dump
+*.dump.*
+*.sql.gz
+*.sql.bz2
+*.sql.xz
+*.pem
+*.key

@@ -1,5 +1,4 @@
-// Configuración de la base de datos MySQL
-require('dotenv').config();
+require('./loadEnv');
 
 const dbConfig = {
   host: process.env.DB_HOST || 'localhost',
@@ -8,4 +7,15 @@ const dbConfig = {
   database: process.env.DB_NAME || 'dxsun',
 };
 
-module.exports = dbConfig;
+function assertDatabaseConfig() {
+  if (dbConfig.password === undefined) {
+    throw new Error(
+      'DB_PASSWORD is not configured for the backend'
+    );
+  }
+}
+
+module.exports = {
+  dbConfig,
+  assertDatabaseConfig,
+};
